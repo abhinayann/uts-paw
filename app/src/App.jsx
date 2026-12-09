@@ -89,10 +89,16 @@ function DetailFilm() {
     (data) => data.id === Number(id)
   )
 
-  function handleHapus() {
-  hapusFilm(Number(id))
-  navigate('/koleksi')
-}
+    const [gagalHapus, setGagalHapus] = useState('')
+
+  async function handleHapus() {
+    try {
+      await hapusFilm(Number(id))
+      navigate('/koleksi')
+    } catch (err) {
+      setGagalHapus(err.message)
+    }
+  }
 
   if (loading) {
     return (
@@ -131,6 +137,7 @@ function DetailFilm() {
       <button onClick={handleHapus}>
         Hapus Film
       </button>
+      {gagalHapus && <p role="alert">{gagalHapus}</p>}
 
       <p>
         <Link to="/koleksi">Kembali ke Koleksi</Link>
@@ -259,7 +266,7 @@ function TambahFilm() {
   const [rating, setRating] = useState('')
   const [error, setError] = useState('')
 
-  function handleSubmit(event) {
+    async function handleSubmit(event) {
     event.preventDefault()
 
     if (!judul.trim()) {
@@ -267,15 +274,18 @@ function TambahFilm() {
       return
     }
 
-    tambahFilm({
-      judul: judul.trim(),
-      kategori,
-      sutradara: sutradara.trim(),
-      tahunRilis: Number(tahunRilis),
-      rating: Number(rating),
-    })
-
-    navigate('/koleksi')
+    try {
+      await tambahFilm({
+        judul: judul.trim(),
+        kategori,
+        sutradara: sutradara.trim() || null,
+        tahunRilis: tahunRilis ? Number(tahunRilis) : null,
+        rating: rating ? Number(rating) : null,
+      })
+      navigate('/koleksi')
+    } catch (err) {
+      setError(err.message)
+    }
   }
 
   
