@@ -8,3 +8,8 @@ hasil/
 rekap/
 app/src/__rubrik__/
 grader/daftar-kelas.json
+
+# Tugas 3: backend FastAPI
+.env
+.venv/
+__pycache__/
