@@ -1,4 +1,3 @@
-
 import {
   createContext,
   useContext,
@@ -8,83 +7,72 @@ import {
 
 const FilmContext = createContext()
 
-const STORAGE_KEY = 'koleksi-film'
+// Tugas 3: data diambil dari API FastAPI + PostgreSQL, tidak lagi dari localStorage
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+
+// Mengubah isi "detail" dari respons error FastAPI menjadi kalimat
+function pesanDariDetail(detail) {
+  if (Array.isArray(detail)) {
+    return detail.map((d) => `${d.loc[d.loc.length - 1]}: ${d.msg}`).join(', ')
+  }
+  return detail
+}
 
 export function FilmProvider({ children }) {
   const [film, setFilm] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [dataReady, setDataReady] = useState(false)
 
+  // GET /item saat halaman pertama kali dibuka
   useEffect(() => {
-  async function ambilDataFilm() {
-    try {
-      const response = await fetch(
-        `${import.meta.env.BASE_URL}data/koleksi.json`
-      )
+    async function ambilDataFilm() {
+      try {
+        const response = await fetch(`${API_URL}/item`)
 
-      if (!response.ok) {
-        throw new Error('Gagal mengambil data film')
-      }
-
-      const dataJSON = await response.json()
-      const dataTersimpan = localStorage.getItem(STORAGE_KEY)
-
-      if (dataTersimpan) {
-        try {
-          const dataLama = JSON.parse(dataTersimpan)
-
-          const dataDenganId = dataLama.map((item, index) => ({
-            ...item,
-            id: item.id ?? index + 1,
-          }))
-
-          setFilm(dataDenganId)
-        } catch {
-          setFilm(dataJSON)
+        if (!response.ok) {
+          throw new Error('Gagal mengambil data film dari API')
         }
-      } else {
-        setFilm(dataJSON)
+
+        setFilm(await response.json())
+        setError('')
+      } catch (err) {
+        setError(
+          err.message === 'Failed to fetch'
+            ? 'Tidak bisa terhubung ke API. Pastikan server FastAPI berjalan.'
+            : err.message
+        )
+      } finally {
+        setLoading(false)
       }
-
-      setError('')
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setLoading(false)
-      setDataReady(true)
     }
-  }
 
-  ambilDataFilm()
-}, [])
+    ambilDataFilm()
+  }, [])
 
-  useEffect(() => {
-    if (dataReady) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(film))
-    }
-  }, [film, dataReady])
-
-  // Menambahkan film baru
-  function tambahFilm(filmBaru) {
-    setFilm((filmSebelumnya) => {
-      const idBaru =
-        filmSebelumnya.length > 0
-          ? Math.max(...filmSebelumnya.map((item) => item.id || 0)) + 1
-          : 1
-
-      return [
-        ...filmSebelumnya,
-        {
-          ...filmBaru,
-          id: idBaru,
-        },
-      ]
+  // POST /item: simpan ke basis data, lalu tambahkan hasilnya ke state
+  async function tambahFilm(filmBaru) {
+    const response = await fetch(`${API_URL}/item`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(filmBaru),
     })
+    const isi = await response.json()
+
+    if (!response.ok) {
+      throw new Error(pesanDariDetail(isi.detail) || 'Gagal menambahkan film')
+    }
+
+    setFilm((filmSebelumnya) => [...filmSebelumnya, isi])
   }
 
-  // Menghapus film berdasarkan ID
-  function hapusFilm(id) {
+  // DELETE /item/{id}: hapus di basis data, lalu hapus dari state
+  async function hapusFilm(id) {
+    const response = await fetch(`${API_URL}/item/${id}`, { method: 'DELETE' })
+
+    if (!response.ok && response.status !== 404) {
+      throw new Error('Gagal menghapus film')
+    }
+
     setFilm((filmSebelumnya) =>
       filmSebelumnya.filter((item) => item.id !== Number(id))
     )
