@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Link,
   NavLink,
@@ -255,6 +255,9 @@ export default function App() {
   )
 }
 
+// Tugas 4: alamat API yang sama dengan FilmContext
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+
 function TambahFilm() {
   const { tambahFilm } = useFilm()
   const navigate = useNavigate()
@@ -266,7 +269,82 @@ function TambahFilm() {
   const [rating, setRating] = useState('')
   const [error, setError] = useState('')
 
-    async function handleSubmit(event) {
+  // Tugas 4: keadaan fitur Saran AI
+  const [memuatAI, setMemuatAI] = useState(false)
+  const [detikAI, setDetikAI] = useState(0)
+  const [galatAI, setGalatAI] = useState('')
+  const [saranRagu, setSaranRagu] = useState(null)
+  const [diisiAI, setDiisiAI] = useState(false)
+  const pengendaliAI = useRef(null)
+
+  useEffect(() => {
+    if (!memuatAI) return
+    const jam = setInterval(() => setDetikAI((d) => d + 1), 1000)
+    return () => clearInterval(jam)
+  }, [memuatAI])
+
+  function terapkanSaran(saran) {
+    setKategori(saran.kategori)
+    if (saran.sutradara) setSutradara(saran.sutradara)
+    if (saran.tahunRilis) setTahunRilis(String(saran.tahunRilis))
+    setDiisiAI(true)
+    setSaranRagu(null)
+  }
+
+  async function mintaSaranAI() {
+    if (!judul.trim()) {
+      setGalatAI('Isi judul dulu sebelum meminta saran AI.')
+      return
+    }
+
+    setGalatAI('')
+    setSaranRagu(null)
+    setDiisiAI(false)
+    setDetikAI(0)
+    setMemuatAI(true)
+    const ac = new AbortController()
+    pengendaliAI.current = ac
+
+    try {
+      const response = await fetch(`${API_URL}/ai/saran-item`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ judul: judul.trim() }),
+        signal: ac.signal,
+      })
+      const isi = await response.json()
+
+      if (response.ok) {
+        // Keyakinan rendah: jangan isi otomatis, biarkan pengguna memutuskan
+        if (isi.keyakinan === 'rendah') {
+          setSaranRagu(isi)
+        } else {
+          terapkanSaran(isi)
+        }
+      } else if (response.status === 502) {
+        setGalatAI('Layanan AI sedang gagal memberi saran yang valid (502). Silakan isi manual atau coba lagi.')
+      } else if (response.status === 422) {
+        setGalatAI('Judul tidak valid untuk dimintakan saran.')
+      } else {
+        setGalatAI(`Terjadi galat dari server (kode ${response.status}).`)
+      }
+    } catch (err) {
+      if (err.name === 'AbortError') {
+        setGalatAI('Permintaan saran AI dibatalkan.')
+      } else {
+        setGalatAI('Tidak bisa terhubung ke server. Pastikan server FastAPI berjalan.')
+      }
+    } finally {
+      setMemuatAI(false)
+      pengendaliAI.current = null
+    }
+  }
+
+  function batalkanSaranAI() {
+    pengendaliAI.current?.abort()
+  }
+
+  async function handleSubmit(event) {
     event.preventDefault()
 
     if (!judul.trim()) {
@@ -288,7 +366,6 @@ function TambahFilm() {
     }
   }
 
-  
   return (
     <main className="form-container">
       <h1>Tambah Film atau Serial</h1>
@@ -302,6 +379,52 @@ function TambahFilm() {
             value={judul}
             onChange={(event) => setJudul(event.target.value)}
           />
+        </div>
+
+        <div className="form-group">
+          <button type="button" onClick={mintaSaranAI} disabled={memuatAI}>
+            {memuatAI ? 'Meminta saran...' : 'Isi otomatis dengan AI'}
+          </button>{' '}
+          {memuatAI && (
+            <button type="button" onClick={batalkanSaranAI}>
+              Batalkan
+            </button>
+          )}
+
+          {memuatAI && (
+            <p role="status">
+              AI sedang mencari data judul ini, biasanya 2 sampai 5 detik. Sudah berjalan {detikAI} detik.
+            </p>
+          )}
+
+          {galatAI && (
+            <p role="alert" style={{ color: 'crimson' }}>
+              {galatAI}
+            </p>
+          )}
+
+          {saranRagu && (
+            <div role="status" style={{ border: '1px dashed #b45309', padding: 8, borderRadius: 6 }}>
+              <p>
+                <strong>AI tidak yakin</strong> dengan judul ini, jadi kolom tidak diisi otomatis.
+                Tebakan AI: {saranRagu.kategori}
+                {saranRagu.sutradara ? `, ${saranRagu.sutradara}` : ''}
+                {saranRagu.tahunRilis ? `, ${saranRagu.tahunRilis}` : ''}.
+              </p>
+              <button type="button" onClick={() => terapkanSaran(saranRagu)}>
+                Tetap pakai tebakan ini
+              </button>
+            </div>
+          )}
+
+          {diisiAI && (
+            <p>
+              <strong style={{ background: '#ede9fe', color: '#5b21b6', padding: '2px 8px', borderRadius: 999 }}>
+                Dibuat AI
+              </strong>{' '}
+              Kategori, sutradara, dan tahun rilis diisi AI. Periksa dan sunting sebelum menyimpan.
+            </p>
+          )}
         </div>
 
         <div className="form-group">
@@ -364,7 +487,6 @@ function TambahFilm() {
     </main>
   )
 }
-
 
 
 function Statistik() {

@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.ai import SaranIn, SaranItem, minta_saran
 from app.database import get_db
 from app.models import Item, Kategori
 
@@ -113,3 +114,10 @@ def hapus_item(item_id: int, db: Session = Depends(get_db)):
     item = cari_item(db, item_id)
     db.delete(item)
     db.commit()
+
+
+
+# Tugas 4: saran AI untuk mengisi kategori, sutradara, dan tahun rilis dari judul
+@app.post("/ai/saran-item", response_model=SaranItem)
+async def saran_item(data: SaranIn):
+    return await minta_saran(data.judul.strip())
